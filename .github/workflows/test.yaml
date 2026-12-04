@@ -15,111 +15,12 @@ concurrency:
 
 permissions: {}
 
-env:
-  FORCE_COLOR: "1"
-  # renovate: datasource=pypi depName=uv
-  UV_VERSION: 0.13.8
-  # renovate: datasource=pypi depName=tox
-  TOX_VERSION: 4.67.13
-  # renovate: datasource=pypi depName=tox-uv
-  TOX_UV_VERSION: 1.37.6
-
 jobs:
-  files-changed:
-    runs-on: ubuntu-24.04
-    name: Detect file changes
-    outputs:
-      runtime: ${{ steps.changes.outputs.runtime }}
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        persist-credentials: false
-    - uses: dorny/paths-filter@v4.0.3
-      id: changes
-      with:
-        filters: |
-          runtime:
-            - 'src/**'
-            - 'tests/**'
-            - 'pyproject.toml'
-            - 'uv.lock'
-            - '.github/workflows/test.yaml'
-
-  build-package:
-    name: Build & verify package
-    needs: files-changed
-    if: ${{ needs.files-changed.outputs.runtime == 'true' }}
-    runs-on: ubuntu-24.04
-    outputs:
-      supported-python-versions: ${{ steps.baipp.outputs.supported_python_classifiers_json_array }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: hynek/build-and-inspect-python-package@v3.0.2
-        id: baipp
-
-  test:
-    name: Test
-    runs-on: ubuntu-24.04
-    needs: build-package
-    strategy:
-      max-parallel: 1
-      matrix:
-        python-version: ${{ fromJson(needs.build-package.outputs.supported-python-versions) }}
-
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        fetch-depth: 0
-        persist-credentials: false
-    - uses: astral-sh/setup-uv@v10.3.3
-      with:
-        python-version: ${{ matrix.python-version }}
-        version: ${{ env.UV_VERSION }}
-    - name: Run
-      env:
-        TAP_BITLY_TOKEN: ${{ secrets.TAP_BITLY_TOKEN }} # zizmor: ignore[secrets-outside-env]
-        MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
-      run: >
-        uvx
-        --with tox-uv=="${TOX_UV_VERSION}"
-        --with tox=="${TOX_VERSION}"
-        tox -e "${MATRIX_PYTHON_VERSION}" -- --junit-xml=junit.xml
-
-  lint:
-    name: Static analysis
-    runs-on: ubuntu-24.04
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        persist-credentials: false
-    - uses: astral-sh/setup-uv@v10.3.3
-      with:
-        version: ${{ env.UV_VERSION }}
-    - run: >
-        uv tool install
-        --managed-python
-        --with tox-uv=="${TOX_UV_VERSION}"
-        --with tox=="${TOX_VERSION}"
-        tox
-    - name: Static type checking
-      run: tox -e typing
-    - name: Unused, missing and transitive dependencies
-      run: tox -e dependencies
-
   ci:
-    name: CI required checks
-    if: always()
-    needs:
-    - build-package
-    - test
-    - lint
-    runs-on: ubuntu-24.04
-    steps:
-    - name: Decide whether the needed jobs succeeded or failed
-      uses: re-actors/alls-green@v1.3.0
-      with:
-        jobs: ${{ toJSON(needs) }}
-        allowed-skips: build-package,test
+    uses: reservoir-data/actions/.github/workflows/test-python.yml@v0.0.1a1
+    permissions:
+      contents: read
+      pull-requests: read
+    secrets:
+      test-env: |
+        TAP_BITLY_TOKEN=${{ secrets.TAP_BITLY_TOKEN }}
